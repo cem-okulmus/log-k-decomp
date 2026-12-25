@@ -61,7 +61,7 @@ func stateKey(H lib.Graph, conn []int, subtrees subtreeVertices) string {
 		names = append(names, e.Name)
 	}
 	sort.Ints(names)
-	var special [][]int
+	special := make([][]int, 0, 2*len(H.Special))
 	for _, sp := range H.Special {
 		special = append(special, sp.Vertices(), subtrees.verticesOf(sp))
 	}
