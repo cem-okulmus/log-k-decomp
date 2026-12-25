@@ -14,18 +14,17 @@ type DetKDecomp struct {
 	Graph     lib.Graph
 	BalFactor int
 	SubEdge   bool
-	cache     lib.Cache
+	failed    map[string]bool
+	subtrees  subtreeVertices
 }
 
 // SetWidth sets the current width parameter of the algorithm
 func (d *DetKDecomp) SetWidth(K int) {
-	d.cache.Reset() // reset the cache as the new width might invalidate any old results
-
 	d.K = K
 }
 
 func (d *DetKDecomp) findHD(currentGraph lib.Graph) lib.Decomp {
-	d.cache.Init()
+	d.failed = make(map[string]bool)
 	return d.findDecomp(currentGraph, []int{}, 0)
 }
 
@@ -59,45 +58,37 @@ func connectingSep(sep []int, conn []int, comp []int) bool {
 	return true
 }
 
-//Note: as implemented this breaks Special Condition (bag must be limited by oldSep)
-func baseCaseDetK(H lib.Graph) lib.Decomp {
-	// log.Printf("Base case reached. Number of Special Edges %d\n", len(Sp))
-	var children lib.Node
-
-	switch len(H.Special) {
-	case 0:
-		return lib.Decomp{Graph: H, Root: lib.Node{Bag: H.Vertices(), Cover: H.Edges}}
-
-	case 1:
-		sp1 := H.Special[0]
-		children = lib.Node{Bag: sp1.Vertices(), Cover: sp1}
-	}
-
-	if H.Edges.Len() == 0 {
-		return lib.Decomp{Graph: H, Root: children}
-	}
-	return lib.Decomp{Graph: H, Root: lib.Node{Bag: H.Vertices(), Cover: H.Edges, Children: []lib.Node{children}}}
-}
-
 func (d *DetKDecomp) findDecomp(H lib.Graph, oldSep []int, recDepth int) lib.Decomp {
 	recDepth = recDepth + 1 // increase the recursive depth
 
-	verticesCurrent := append(H.Vertices())
-	verticesExtended := append(verticesCurrent, oldSep...)
+	if result, done := baseCase(H, d.K); done {
+		return result
+	}
+	verticesCurrent := H.Vertices()
 	conn := lib.Inter(oldSep, verticesCurrent)
+	key := stateKey(H, conn, d.subtrees)
+	if d.failed[key] {
+		return lib.Decomp{}
+	}
 	compVertices := lib.Diff(verticesCurrent, oldSep)
 	bound := lib.FilterVertices(d.Graph.Edges, conn)
+	// DetK chooses the root of H. Only the special leaves still in H
+	// can rule out a guard that covers a vertex below a cut.
+	if len(H.Special) > 0 {
+		var guards []lib.Edge
+		for _, edge := range bound.Slice() {
+			if d.subtrees.allows(H, edge.Vertices, verticesCurrent) {
+				guards = append(guards, edge)
+			}
+		}
+		bound = lib.NewEdges(guards)
+	}
 
 	// log.Printf("\n\nD Current oldSep: %v, Conn: %v\n", lib.PrintVertices(oldSep), lib.PrintVertices(conn))
 	// log.Printf("D Current SubGraph: %v ( %v hash) \n", H, H.Edges.Hash())
 	// log.Printf("D Current SubGraph: %v ( %v edges) (hash: %v )\n", H, H.Edges.Len(), H.Edges.Hash())
 	// log.Println("D Hedges ", H)
 	// log.Println("D Comp Vertices: ", lib.PrintVertices(compVertices))
-
-	// Base case if H <= K
-	if H.Edges.Len() == 0 && len(H.Special) <= 1 {
-		return baseCaseDetK(H)
-	}
 
 	gen := lib.NewCover(d.K, conn, bound, H.Edges.Vertices())
 	var Vertices = make(map[int]*disjoint.Element)
@@ -165,31 +156,12 @@ OUTER:
 					// log.Println("Sep chosen ", sepActual, " out ", out)
 					comps, _, _ := H.GetComponents(sepActual, Vertices)
 
-					//check cache for previous encounters
-					if d.cache.CheckNegative(sepActual, comps) {
-						// log.Println("Skipping sep", sepActual, "due to cache.")
-						if addEdges {
-							iAdd++
-							continue addingEdges
-						} else {
-							continue OUTER
-						}
-					}
-
-					// log.Printf("Comps of Sep: %v, len: %v\n", comps, len(comps))
-
 					var subtrees []lib.Node
-					bag := lib.Inter(sepActual.Vertices(), verticesExtended)
+					bag := lib.Inter(sepActual.Vertices(), verticesCurrent)
 
 					for i := range comps {
 						decomp := d.findDecomp(comps[i], bag, recDepth)
 						if reflect.DeepEqual(decomp, lib.Decomp{}) {
-
-							d.cache.AddNegative(sepActual, comps[i])
-							// log.Printf("detK REJECTING %v: couldn't decompose %v  \n",
-							// 	lib.Graph{Edges: sepActual}, comps[i])
-							// log.Printf("\n\nCurrent oldSep: %v\n", lib.PrintVertices(oldSep))
-							// log.Printf("Current SubGraph: %v ( %v edges) %v\n", H, H.Edges.Len(), H.Edges.Hash())
 
 							if d.SubEdge {
 								if sepSub == nil {
@@ -227,7 +199,6 @@ OUTER:
 								continue OUTER
 							}
 						}
-						//d.Cache.AddPositive(sepActual, comps[i])
 						// log.Printf("Produced Decomp: %v\n", decomp)
 						subtrees = append(subtrees, decomp.Root)
 					}
@@ -238,5 +209,6 @@ OUTER:
 		}
 	}
 
+	d.failed[key] = true
 	return lib.Decomp{} // Reject if no separator could be found
 }

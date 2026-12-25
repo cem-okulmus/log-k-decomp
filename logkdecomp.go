@@ -77,7 +77,7 @@ func outputStanza(algorithm string, decomp Decomp, times []labelTime, graph Grap
 	fmt.Println("\nWidth: ", decomp.CheckWidth())
 	var correct bool
 	if !skipCheck {
-		correct = decomp.Correct(graph)
+		correct = specialCondition(decomp.Root) && decomp.Correct(graph)
 	} else {
 		correct = true
 	}
@@ -91,6 +91,18 @@ func outputStanza(algorithm string, decomp Decomp, times []labelTime, graph Grap
 		f.WriteString(decomp.ToGML())
 		f.Sync()
 	}
+}
+
+func solve(solver algo.Algorithm, graph Graph, hinges *lib.Hingetree) Decomp {
+	if hinges != nil {
+		d := hinges.DecompHinge(solver, graph)
+		if specialCondition(d.Root) {
+			return d
+		}
+		// Joining hinges can reroot a valid HD and break the special
+		// condition. Retry the same width on the unsplit graph.
+	}
+	return solver.FindDecompGraph(graph)
 }
 
 func main() {
@@ -299,13 +311,14 @@ func main() {
 
 	}
 
-	var hinget lib.Hingetree
+	var hinget *lib.Hingetree
 	var msecHinge float64
 
 	if *hingeFlag {
 		startHinge := time.Now()
 
-		hinget = lib.GetHingeTree(parsedGraph)
+		tree := lib.GetHingeTree(parsedGraph)
+		hinget = &tree
 
 		dHinge := time.Now().Sub(startHinge)
 		msecHinge = dHinge.Seconds() * float64(time.Second/time.Millisecond)
@@ -313,7 +326,7 @@ func main() {
 
 		if !*bench {
 			fmt.Println("Produced Hingetree: ")
-			fmt.Println(hinget)
+			fmt.Println(*hinget)
 		}
 	}
 
@@ -387,8 +400,6 @@ func main() {
 
 	if solver != nil {
 
-		solver.SetGenerator(lib.ParallelSearchGen{})
-
 		var decomp Decomp
 		start := time.Now()
 
@@ -398,21 +409,12 @@ func main() {
 			for ; !solved; k++ {
 				solver.SetWidth(k)
 
-				if *hingeFlag {
-					decomp = hinget.DecompHinge(solver, parsedGraph)
-				} else {
-					decomp = solver.FindDecomp()
-				}
-
-				solved = decomp.Correct(parsedGraph)
+				decomp = solve(solver, parsedGraph, hinget)
+				solved = specialCondition(decomp.Root) && decomp.Correct(parsedGraph)
 			}
 			*width = k - 1 // for correct output
 		} else {
-			if *hingeFlag {
-				decomp = hinget.DecompHinge(solver, parsedGraph)
-			} else {
-				decomp = solver.FindDecomp()
-			}
+			decomp = solve(solver, parsedGraph, hinget)
 		}
 
 		d := time.Now().Sub(start)

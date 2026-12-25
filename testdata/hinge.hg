@@ -1,0 +1,5 @@
+wuv1(u1,v1,w), wa1(a1,w), wb1(b1,w), av1(a1,v1), bu1(b1,u1),
+aup1(a1,p1,u1), bvq1(b1,q1,v1), bp1(b1,p1), vp1(p1,v1), aq1(a1,q1), uq1(q1,u1), abz1(a1,b1,z1), pqz1(p1,q1,z1),
+wuv2(u2,v2,w), wa2(a2,w), wb2(b2,w), av2(a2,v2), bu2(b2,u2),
+aup2(a2,p2,u2), bvq2(b2,q2,v2), bp2(b2,p2), vp2(p2,v2), aq2(a2,q2), uq2(q2,u2), abz2(a2,b2,z2), pqz2(p2,q2,z2),
+wt0(t0,w).
