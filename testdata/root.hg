@@ -1,0 +1,5 @@
+wuv1(u1,v1,w), wa1(a1,w), wb1(b1,w), av1(a1,v1), bu1(b1,u1),
+aup1(a1,p1,u1), bvq1(b1,q1,v1), bp1(b1,p1), vp1(p1,v1), aq1(a1,q1), uq1(q1,u1), abz1(a1,b1,z1), pqz1(p1,q1,z1),
+wt0(t0,w), a1t0(a1,t0), b1t0(b1,t0),
+wt1(t1,w), a1t1(a1,t1), b1t1(b1,t1),
+wt2(t2,w), a1t2(a1,t2), b1t2(b1,t2).
