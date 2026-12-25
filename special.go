@@ -1,6 +1,9 @@
 package main
 
-import "github.com/cem-okulmus/BalancedGo/lib"
+import (
+	"github.com/cem-okulmus/BalancedGo/lib"
+	"github.com/cem-okulmus/disjoint"
+)
 
 // A special edge exposes only the bag at the root of a cut-off subtree.
 // Keep all vertices of that subtree for the special condition. Negative edge
@@ -15,14 +18,6 @@ func (s subtreeVertices) verticesOf(sp lib.Edges) []int {
 	return s[-id-1]
 }
 
-func (s subtreeVertices) expanded(H lib.Graph) []int {
-	vertices := append([]int(nil), H.Vertices()...)
-	for _, sp := range H.Special {
-		vertices = append(vertices, s.verticesOf(sp)...)
-	}
-	return lib.RemoveDuplicates(vertices)
-}
-
 // The bag already contains every visible vertex of the cover. Check the
 // vertices that will reappear when the special leaves below it are expanded.
 func (s subtreeVertices) allows(H lib.Graph, cover, bag []int) bool {
@@ -34,21 +29,16 @@ func (s subtreeVertices) allows(H lib.Graph, cover, bag []int) bool {
 	return true
 }
 
-func (s subtreeVertices) cut(comps []lib.Graph, isolated []lib.Edge, low int, bag []int) (lib.Graph, subtreeVertices, int) {
-	edges := isolated
-	var special []lib.Edges
-	for i, comp := range comps {
-		if i != low {
-			edges = append(edges, comp.Edges.Slice()...)
-			special = append(special, comp.Special...)
-		}
+func (s subtreeVertices) cut(low lib.Graph, bag []int) (subtreeVertices, lib.Edges) {
+	vertices := append([]int(nil), low.Vertices()...)
+	for _, sp := range low.Special {
+		vertices = append(vertices, s.verticesOf(sp)...)
 	}
-	// The recursive calls run concurrently. Extend a private copy.
-	expanded := append(subtreeVertices(nil), s...)
-	expanded = append(expanded, s.expanded(comps[low]))
-	id := -len(expanded)
-	leaf := lib.NewEdges([]lib.Edge{{Name: id, Vertices: bag}})
-	return lib.Graph{Edges: lib.NewEdges(edges), Special: append(special, leaf)}, expanded, id
+	expanded := make(subtreeVertices, len(s)+1)
+	copy(expanded, s)
+	expanded[len(s)] = lib.RemoveDuplicates(vertices)
+	leaf := lib.NewEdges([]lib.Edge{{Name: -len(expanded), Vertices: bag}})
+	return expanded, leaf
 }
 
 func replaceLeaf(n *lib.Node, id int, subtree lib.Node) bool {
@@ -72,6 +62,36 @@ func specialCondition(n lib.Node) bool {
 	}
 	for _, child := range n.Children {
 		if !specialCondition(child) {
+			return false
+		}
+	}
+	return true
+}
+
+// A guard can come from anywhere in the input graph, but at least one
+// edge of each label must still be in the current problem.
+func hasCurrentEdge(label, current lib.Edges) bool {
+	for _, e := range label.Slice() {
+		for _, f := range current.Slice() {
+			if e.Name == f.Name {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// The cover must use a current edge. Its vertex set can still coincide
+// with that of a special edge, which must be kept as a separate leaf.
+type childCheck struct{}
+
+func (childCheck) Check(H *lib.Graph, sep *lib.Edges, factor int, vertices map[int]*disjoint.Element) bool {
+	if !hasCurrentEdge(*sep, H.Edges) {
+		return false
+	}
+	comps, _, _ := H.GetComponents(*sep, vertices)
+	for _, comp := range comps {
+		if comp.Len() > H.Len()*(factor-1)/factor {
 			return false
 		}
 	}

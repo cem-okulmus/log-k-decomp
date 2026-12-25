@@ -93,16 +93,13 @@ func outputStanza(algorithm string, decomp Decomp, times []labelTime, graph Grap
 	}
 }
 
-func solve(solver algo.Algorithm, graph Graph, hinges *lib.Hingetree) Decomp {
-	if hinges != nil {
-		d := hinges.DecompHinge(solver, graph)
-		if specialCondition(d.Root) {
-			return d
-		}
-		// Joining hinges can reroot a valid HD and break the special
-		// condition. Retry the same width on the unsplit graph.
+// Joining hinges can break the special condition when a subtree is rerooted.
+func solveHinges(solver algo.Algorithm, graph Graph, hinges lib.Hingetree) Decomp {
+	d := hinges.DecompHinge(solver, graph)
+	if !specialCondition(d.Root) {
+		return solver.FindDecompGraph(graph)
 	}
-	return solver.FindDecompGraph(graph)
+	return d
 }
 
 func main() {
@@ -311,14 +308,13 @@ func main() {
 
 	}
 
-	var hinget *lib.Hingetree
+	var hinget lib.Hingetree
 	var msecHinge float64
 
 	if *hingeFlag {
 		startHinge := time.Now()
 
-		tree := lib.GetHingeTree(parsedGraph)
-		hinget = &tree
+		hinget = lib.GetHingeTree(parsedGraph)
 
 		dHinge := time.Now().Sub(startHinge)
 		msecHinge = dHinge.Seconds() * float64(time.Second/time.Millisecond)
@@ -326,7 +322,7 @@ func main() {
 
 		if !*bench {
 			fmt.Println("Produced Hingetree: ")
-			fmt.Println(*hinget)
+			fmt.Println(hinget)
 		}
 	}
 
@@ -400,6 +396,8 @@ func main() {
 
 	if solver != nil {
 
+		solver.SetGenerator(lib.ParallelSearchGen{})
+
 		var decomp Decomp
 		start := time.Now()
 
@@ -409,12 +407,21 @@ func main() {
 			for ; !solved; k++ {
 				solver.SetWidth(k)
 
-				decomp = solve(solver, parsedGraph, hinget)
+				if *hingeFlag {
+					decomp = solveHinges(solver, parsedGraph, hinget)
+				} else {
+					decomp = solver.FindDecomp()
+				}
+
 				solved = specialCondition(decomp.Root) && decomp.Correct(parsedGraph)
 			}
 			*width = k - 1 // for correct output
 		} else {
-			decomp = solve(solver, parsedGraph, hinget)
+			if *hingeFlag {
+				decomp = solveHinges(solver, parsedGraph, hinget)
+			} else {
+				decomp = solver.FindDecomp()
+			}
 		}
 
 		d := time.Now().Sub(start)
