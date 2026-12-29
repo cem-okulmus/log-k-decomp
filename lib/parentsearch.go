@@ -10,6 +10,40 @@ import (
 type ParentCheck struct {
 	Conn  []int
 	Child []int
+
+	// Failed holds components of the current graph w.r.t. Child that are known to have no
+	// decomposition below it. If the component below a parent contains one of them, it is
+	// again a component below Child, with the same interface, so that parent must fail too.
+	Failed []lib.Graph
+}
+
+// contains checks if all edges and special edges of small also occur in big. Edges are compared
+// by name, as both need to be subgraphs of the same graph.
+func contains(big, small lib.Graph) bool {
+	if small.Len() > big.Len() {
+		return false
+	}
+
+	names := make(map[int]bool, big.Len())
+	for _, e := range big.Edges.Slice() {
+		names[e.Name] = true
+	}
+	for _, sp := range big.Special {
+		names[sp.Slice()[0].Name] = true
+	}
+
+	for _, e := range small.Edges.Slice() {
+		if !names[e.Name] {
+			return false
+		}
+	}
+	for _, sp := range small.Special {
+		if !names[sp.Slice()[0].Name] {
+			return false
+		}
+	}
+
+	return true
 }
 
 // Check performs the needed computation to ensure whether sep is a good parent
@@ -44,6 +78,12 @@ func (p ParentCheck) Check(H *lib.Graph, sep *lib.Edges, balFactor int, Vertices
 	// Connectivity check
 	if !lib.Subset(lib.Inter(vertCompLow, sep.Vertices()), childχ) {
 		return false // again a bad parent :( Calling child services ...
+	}
+
+	for i := range p.Failed {
+		if contains(compLow, p.Failed[i]) {
+			return false // the child already failed on this component
+		}
 	}
 
 	return true // found a good parent :)

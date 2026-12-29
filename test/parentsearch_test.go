@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cem-okulmus/BalancedGo/lib"
+	"github.com/cem-okulmus/disjoint"
 	logk "github.com/cem-okulmus/log-k-decomp/lib"
 )
 
@@ -205,4 +206,66 @@ OUTER:
 
 	}
 
+}
+
+// TestParentCheckFailed ensures that Failed only rules out parents whose lower component contains
+// a failed component, including its special edges, and no others.
+func TestParentCheckFailed(t *testing.T) {
+	r := rand.New(rand.NewSource(1))
+	pruned, kept := 0, 0
+
+	for round := 0; round < 300; round++ {
+		var edges []lib.Edge
+		for i := 0; i < 10; i++ {
+			edges = append(edges, lib.Edge{Name: i + 1, Vertices: r.Perm(9)[:2+r.Intn(2)]})
+		}
+		special := []lib.Edges{
+			lib.NewEdges([]lib.Edge{{Name: -1, Vertices: r.Perm(9)[:2]}}),
+			lib.NewEdges([]lib.Edge{{Name: -2, Vertices: r.Perm(9)[:2]}}),
+		}
+		H := lib.Graph{Edges: lib.NewEdges(edges), Special: special}
+		vertices := make(map[int]*disjoint.Element)
+
+		child := lib.GetSubset(H.Edges, r.Perm(10)[:2])
+		comps, _, _ := H.GetComponents(child, vertices)
+
+		for a := 0; a < 10; a++ {
+			for b := a; b < 10; b++ {
+				parent := lib.GetSubset(H.Edges, []int{a, b})
+				plain := logk.ParentCheck{Child: child.Vertices()}
+				if !plain.Check(&H, &parent, 2, vertices) {
+					continue
+				}
+
+				// the components of the child that remain below this parent
+				below := make(map[uint64]bool)
+				parentComps, _, _ := H.GetComponents(parent, vertices)
+				for _, low := range parentComps {
+					if low.Len() > H.Len()/2 {
+						lowComps, _, _ := low.GetComponents(child, vertices)
+						for _, c := range lowComps {
+							below[c.Hash()] = true
+						}
+					}
+				}
+
+				for i := range comps {
+					check := logk.ParentCheck{Child: child.Vertices(), Failed: comps[i : i+1]}
+					ok := check.Check(&H, &parent, 2, vertices)
+					if ok == below[comps[i].Hash()] {
+						t.Fatalf("graph %v, child %v, parent %v, failed %v: accepted = %v", H, child, parent, comps[i], ok)
+					}
+					if ok {
+						kept++
+					} else {
+						pruned++
+					}
+				}
+			}
+		}
+	}
+
+	if pruned == 0 || kept == 0 {
+		t.Errorf("test is not meaningful: %v pruned, %v kept", pruned, kept)
+	}
 }

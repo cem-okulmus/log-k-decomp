@@ -103,6 +103,17 @@ func (l *LogKDecomp) baseCase(H lib.Graph, lenAE int) lib.Decomp {
 	return output
 }
 
+// knownFailures returns the components that are cached as failing below sep.
+func knownFailures(cache *lib.Cache, sep lib.Edges, comps []lib.Graph) []lib.Graph {
+	var failed []lib.Graph
+	for i := range comps {
+		if cache.CheckNegative(sep, comps[i:i+1]) {
+			failed = append(failed, comps[i])
+		}
+	}
+	return failed
+}
+
 // Replace the leaf for this cut, even if another leaf has the same bag.
 func attachingSubtrees(subtreeAbove lib.Node, subtreeBelow lib.Node, connecting lib.Edges) lib.Node {
 	// log.Println("Two Nodes enter: ", subtreeAbove, subtreeBelow)
@@ -154,6 +165,8 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 
 		// log.Println("Balanced Child found, ", childλ, "of H ", H)
 
+		var failedComps []lib.Graph // components known to fail below this child
+
 		// Check if child is possible root
 		if lib.Subset(Conn, childλ.Vertices()) && l.subtrees.allows(H, childλ.Vertices(), VerticesH) {
 			// log.Printf("Child-Root cover chosen: %v of %v \n", childλ, H)
@@ -164,6 +177,7 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 			// check cache for previous encounters
 			if l.cache.CheckNegative(childλ, compsε) {
 				// log.Println("Skipping a child sep", childχ)
+				failedComps = knownFailures(&l.cache, childλ, compsε)
 				goto TRY_PARENT
 			}
 
@@ -179,6 +193,7 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 					// log.Printf("Current Allowed Edges: %v\n", allowed)
 					// log.Println("Conn: ", PrintVertices(Conn), "\n\n")
 					l.cache.AddNegative(childλ, compsε[y])
+					failedComps = compsε[y : y+1]
 					goto TRY_PARENT
 				}
 
@@ -190,13 +205,13 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 			return lib.Decomp{Graph: H, Root: root}
 		}
 
-		// A failed root can still work below a parent.
+		// A failed root can still work below a parent that cuts off the failed components.
 	TRY_PARENT:
 		allowedParent := lib.FilterVertices(allowed, append(Conn, childλ.Vertices()...))
 		genParent := lib.SplitCombin(allowedParent.Len(), l.K, runtime.GOMAXPROCS(-1), false)
 		parentalSearch := l.Generator.GetSearch(&H, &allowedParent, l.BalFactor, genParent)
 		// parentalSearch := lib.Search{H: &H, Edges: &allowedParent, BalFactor: l.BalFactor, Generators: genParent}
-		predPar := logk.ParentCheck{Conn: Conn, Child: childλ.Vertices()}
+		predPar := logk.ParentCheck{Conn: Conn, Child: childλ.Vertices(), Failed: failedComps}
 		parentalSearch.FindNext(predPar)
 		// parentFound := false
 	PARENT:
