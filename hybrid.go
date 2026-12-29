@@ -23,6 +23,7 @@ type LogKHybrid struct {
 	Graph     lib.Graph
 	K         int
 	cache     lib.Cache
+	subtrees  subtreeVertices
 	BalFactor int
 	Predicate HybridPredicate // used to determine when to switch to DetK
 	Size      int
@@ -118,12 +119,13 @@ func (l *LogKHybrid) FindDecomp() lib.Decomp {
 
 // FindDecompGraph finds a decomp, for an explicit graph
 func (l *LogKHybrid) FindDecompGraph(Graph lib.Graph) lib.Decomp {
+	l.cache.Reset()
 	l.Graph = Graph
 	return l.FindDecomp()
 }
 
 func (l *LogKHybrid) detKWrapper(H lib.Graph, Conn []int, allwowed lib.Edges, recDepth int) lib.Decomp {
-	det := DetKDecomp{K: l.K, Graph: lib.Graph{Edges: allwowed}, BalFactor: l.BalFactor, SubEdge: false}
+	det := DetKDecomp{K: l.K, Graph: lib.Graph{Edges: allwowed}, BalFactor: l.BalFactor, SubEdge: false, subtrees: l.subtrees}
 
 	l.cache.CopyRef(&det.cache) // reuse the same cache as log-k
 	return det.findDecomp(H, Conn, recDepth)
@@ -193,14 +195,15 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 	// Determine the function to use for the recursive calls
 	var recCall recursiveCall
 
-	if l.Predicate(H, l.K) {
+	useDetK := l.Predicate(H, l.K)
+	if useDetK {
 		recCall = l.detKWrapper
 	} else {
 		recCall = l.findDecomp
 	}
 
 	//all vertices within (H ∪ Sp)
-	verticesH := append(H.Vertices())
+	verticesH := H.Vertices()
 
 	allowed := lib.FilterVertices(allowedFull, verticesH)
 
@@ -209,12 +212,11 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 	genChild := lib.SplitCombin(allowed.Len(), l.K, runtime.GOMAXPROCS(-1), false)
 	parallelSearch := l.Generator.GetSearch(&H, &allowed, l.BalFactor, genChild)
 	// parallelSearch := lib.Search{H: &H, Edges: &allowed, BalFactor: l.BalFactor, Generators: genChild}
-	pred := lib.BalancedCheck{}
+	pred := childCheck{}
 	parallelSearch.FindNext(pred) // initial Search
 	var Vertices = make(map[int]*disjoint.Element)
 
 	// checks all possibles nodes in H, together with PARENT loops, it covers all parent-child pairings
-CHILD:
 	for ; !parallelSearch.SearchEnded(); parallelSearch.FindNext(pred) {
 
 		childλ := lib.GetSubset(allowed, parallelSearch.GetResult())
@@ -222,7 +224,7 @@ CHILD:
 		// log.Println("Balanced Child found, ", childλ)
 
 		// Check if child is possible root
-		if lib.Subset(Conn, childλ.Vertices()) {
+		if lib.Subset(Conn, childλ.Vertices()) && l.subtrees.allows(H, childλ.Vertices(), verticesH) {
 
 			// log.Printf("Child-Root cover chosen: %v\n", Graph{Edges: childλ})
 			// log.Printf("Comps of Child-Root: %v\n", comps_c)
@@ -232,7 +234,7 @@ CHILD:
 			// check cache for previous encounters
 			if l.cache.CheckNegative(childλ, compsε) {
 				// log.Println("Skipping a child sep", childχ)
-				continue CHILD
+				goto TRY_PARENT
 			}
 
 			var subtrees []lib.Node
@@ -247,7 +249,7 @@ CHILD:
 					// log.Printf("Current Allowed Edges: %v\n", allowed)
 					// log.Println("Conn: ", PrintVertices(Conn), "\n\n")
 					l.cache.AddNegative(childλ, compsε[y])
-					continue CHILD
+					goto TRY_PARENT
 				}
 
 				// log.Printf("Produced Decomp w Child-Root: %+v\n", decomp)
@@ -258,6 +260,8 @@ CHILD:
 			return lib.Decomp{Graph: H, Root: root}
 		}
 
+		// A failed root can still work below a parent.
+	TRY_PARENT:
 		allowedParent := lib.FilterVertices(allowed, append(Conn, childλ.Vertices()...))
 		genParent := lib.SplitCombin(allowedParent.Len(), l.K, runtime.GOMAXPROCS(-1), false)
 		parentalSearch := l.Generator.GetSearch(&H, &allowedParent, l.BalFactor, genParent)
@@ -269,6 +273,9 @@ CHILD:
 		for ; !parentalSearch.SearchEnded(); parentalSearch.FindNext(predPar) {
 
 			parentλ := lib.GetSubset(allowedParent, parentalSearch.GetResult())
+			if !hasCurrentEdge(parentλ, H.Edges) {
+				continue PARENT
+			}
 			// log.Println("Looking at parent ", parentλ)
 			compsπ, _, isolatedEdges := H.GetComponents(parentλ, Vertices)
 			// log.Println("Parent components ", comps_p)
@@ -304,6 +311,9 @@ CHILD:
 
 			vertCompLow := compLow.Vertices()
 			childχ := lib.Inter(childλ.Vertices(), vertCompLow)
+			if !hasCurrentEdge(childλ, compLow.Edges) || !l.subtrees.allows(compLow, childλ.Vertices(), childχ) {
+				continue PARENT
+			}
 
 			// determine which components of child are inside comp_low
 			compsε, _, _ := compLow.GetComponents(childλ, Vertices)
@@ -333,7 +343,6 @@ CHILD:
 
 			var compUp lib.Graph
 			var decompUp lib.Decomp
-			var specialChild lib.Edges
 			tempEdgeSlice := []lib.Edge{}
 			tempSpecialSlice := []lib.Edges{}
 
@@ -345,18 +354,17 @@ CHILD:
 				}
 			}
 
-			// specialChild = NewEdges([]Edge{Edge{Vertices: Inter(childχ, comp_up.Vertices())}})
-			specialChild = lib.NewEdges([]lib.Edge{{Vertices: childχ}})
+			expanded, specialChild := l.subtrees.cut(compLow, childχ)
 
 			// if no comps_p, other than comp_low, just use parent as is
-			if len(compsπ) == 1 {
+			if len(compsπ) == 1 && l.subtrees.allows(H, parentλ.Vertices(), verticesH) {
 				compUp.Edges = parentλ
 
 				// adding new Special Edge to connect Child to comp_up
 				compUp.Special = append(compUp.Special, specialChild)
 
 				decompTemp := lib.Decomp{Graph: compUp, Root: lib.Node{Bag: lib.Inter(parentλ.Vertices(), verticesH),
-					Cover: parentλ, Children: []lib.Node{{Bag: childχ, Cover: childλ}}}}
+					Cover: parentλ, Children: []lib.Node{{Bag: childχ, Cover: specialChild}}}}
 
 				go func(decomp lib.Decomp) {
 					chanUp <- decomp
@@ -371,12 +379,18 @@ CHILD:
 
 				// log.Println("Upper component:", comp_up)
 
-				//Reducing the allowed edges
-				allowedReduced := allowedFull.Diff(compLow.Edges)
-
-				go func(comp_up lib.Graph, Conn []int, allowedReduced lib.Edges) {
-					chanUp <- recCall(comp_up, Conn, allowedReduced, recDepth)
-				}(compUp, Conn, allowedReduced)
+				// A sibling may need an edge of compLow. Keep all guards.
+				// The cache only sees the bag, so use a fresh one for this cut.
+				upper := LogKHybrid{Graph: l.Graph, K: l.K, BalFactor: l.BalFactor, Predicate: l.Predicate,
+					Size: l.Size, Generator: l.Generator, subtrees: expanded}
+				upper.cache.Init()
+				upperCall := upper.findDecomp
+				if useDetK {
+					upperCall = upper.detKWrapper
+				}
+				go func() {
+					chanUp <- upperCall(compUp, Conn, allowedFull, recDepth)
+				}()
 			}
 
 			// Parallel Recursive Calls:
@@ -398,6 +412,8 @@ CHILD:
 			// 2. WAIT ON GOROUTINES TO FINISH
 			// ---------------------
 
+			// Finish all calls before reusing the solver for another hinge or width.
+			failed := false
 			for i := 0; i < len(compsε)+1; i++ {
 				select {
 				case decompInt := <-ch:
@@ -406,7 +422,8 @@ CHILD:
 
 						// l.cache.AddNegative(childλ, comps_c[x])
 						// log.Println("Rejecting child")
-						continue PARENT
+						failed = true
+						continue
 					}
 
 					// log.Printf("Produced Decomp: %+v\n", decomp)
@@ -419,7 +436,8 @@ CHILD:
 						// l.addNegative(childχ, comp_up, Sp)
 						// log.Println("Rejecting comp_up ", comp_up, " of H ", H)
 
-						continue PARENT
+						failed = true
+						continue
 					}
 
 					if !lib.Subset(Conn, decompUpChan.Root.Bag) {
@@ -440,6 +458,10 @@ CHILD:
 
 					decompUp = decompUpChan
 				}
+			}
+
+			if failed {
+				continue PARENT
 			}
 
 			// 3. POST-PROCESSING (sequentially)

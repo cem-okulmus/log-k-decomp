@@ -77,7 +77,7 @@ func outputStanza(algorithm string, decomp Decomp, times []labelTime, graph Grap
 	fmt.Println("\nWidth: ", decomp.CheckWidth())
 	var correct bool
 	if !skipCheck {
-		correct = decomp.Correct(graph)
+		correct = specialCondition(decomp.Root) && decomp.Correct(graph)
 	} else {
 		correct = true
 	}
@@ -91,6 +91,15 @@ func outputStanza(algorithm string, decomp Decomp, times []labelTime, graph Grap
 		f.WriteString(decomp.ToGML())
 		f.Sync()
 	}
+}
+
+// Joining hinges can break the special condition when a subtree is rerooted.
+func solveHinges(solver algo.Algorithm, graph Graph, hinges lib.Hingetree) Decomp {
+	d := hinges.DecompHinge(solver, graph)
+	if !specialCondition(d.Root) {
+		return solver.FindDecompGraph(graph)
+	}
+	return d
 }
 
 func main() {
@@ -399,17 +408,17 @@ func main() {
 				solver.SetWidth(k)
 
 				if *hingeFlag {
-					decomp = hinget.DecompHinge(solver, parsedGraph)
+					decomp = solveHinges(solver, parsedGraph, hinget)
 				} else {
 					decomp = solver.FindDecomp()
 				}
 
-				solved = decomp.Correct(parsedGraph)
+				solved = specialCondition(decomp.Root) && decomp.Correct(parsedGraph)
 			}
 			*width = k - 1 // for correct output
 		} else {
 			if *hingeFlag {
-				decomp = hinget.DecompHinge(solver, parsedGraph)
+				decomp = solveHinges(solver, parsedGraph, hinget)
 			} else {
 				decomp = solver.FindDecomp()
 			}

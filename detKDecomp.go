@@ -15,6 +15,7 @@ type DetKDecomp struct {
 	BalFactor int
 	SubEdge   bool
 	cache     lib.Cache
+	subtrees  subtreeVertices
 }
 
 // SetWidth sets the current width parameter of the algorithm
@@ -82,8 +83,7 @@ func baseCaseDetK(H lib.Graph) lib.Decomp {
 func (d *DetKDecomp) findDecomp(H lib.Graph, oldSep []int, recDepth int) lib.Decomp {
 	recDepth = recDepth + 1 // increase the recursive depth
 
-	verticesCurrent := append(H.Vertices())
-	verticesExtended := append(verticesCurrent, oldSep...)
+	verticesCurrent := H.Vertices()
 	conn := lib.Inter(oldSep, verticesCurrent)
 	compVertices := lib.Diff(verticesCurrent, oldSep)
 	bound := lib.FilterVertices(d.Graph.Edges, conn)
@@ -115,6 +115,9 @@ OUTER:
 
 		var sep lib.Edges
 		sep = lib.GetSubset(bound, gen.Subset)
+		if !d.subtrees.allows(H, sep.Vertices(), verticesCurrent) {
+			continue OUTER
+		}
 
 		// if !Subset(conn, sep.Vertices()) {
 		//  log.Panicln("Cover messed up! 137")
@@ -179,7 +182,7 @@ OUTER:
 					// log.Printf("Comps of Sep: %v, len: %v\n", comps, len(comps))
 
 					var subtrees []lib.Node
-					bag := lib.Inter(sepActual.Vertices(), verticesExtended)
+					bag := lib.Inter(sepActual.Vertices(), verticesCurrent)
 
 					for i := range comps {
 						decomp := d.findDecomp(comps[i], bag, recDepth)
