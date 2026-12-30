@@ -17,7 +17,7 @@ import (
 type LogKDecomp struct {
 	Graph     lib.Graph
 	K         int
-	cache     lib.Cache
+	cache     resultCache
 	subtrees  subtreeVertices
 	BalFactor int
 	Generator lib.SearchGenerator
@@ -103,17 +103,6 @@ func (l *LogKDecomp) baseCase(H lib.Graph, lenAE int) lib.Decomp {
 	return output
 }
 
-// knownFailures returns the components that are cached as failing below sep.
-func knownFailures(cache *lib.Cache, sep lib.Edges, comps []lib.Graph) []lib.Graph {
-	var failed []lib.Graph
-	for i := range comps {
-		if cache.CheckNegative(sep, comps[i:i+1]) {
-			failed = append(failed, comps[i])
-		}
-	}
-	return failed
-}
-
 // Replace the leaf for this cut, even if another leaf has the same bag.
 func attachingSubtrees(subtreeAbove lib.Node, subtreeBelow lib.Node, connecting lib.Edges) lib.Node {
 	// log.Println("Two Nodes enter: ", subtreeAbove, subtreeBelow)
@@ -130,6 +119,12 @@ func attachingSubtrees(subtreeAbove lib.Node, subtreeBelow lib.Node, connecting 
 }
 
 func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) lib.Decomp {
+	return l.cache.solve(l.subtrees, l.K, H, Conn, func() lib.Decomp {
+		return l.search(H, Conn, allowedFull)
+	})
+}
+
+func (l *LogKDecomp) search(H lib.Graph, Conn []int, allowedFull lib.Edges) lib.Decomp {
 
 	// log.Printf("\n\nCurrent SubGraph: %v\n", H)
 	// log.Printf("Current Allowed Edges: %v\n", allowedFull)
@@ -175,9 +170,9 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 			childχ := lib.Inter(childλ.Vertices(), VerticesH)
 
 			// check cache for previous encounters
-			if l.cache.CheckNegative(childλ, compsε) {
+			failedComps = l.cache.failures(l.subtrees, l.K, compsε, childχ)
+			if len(failedComps) > 0 {
 				// log.Println("Skipping a child sep", childχ)
-				failedComps = knownFailures(&l.cache, childλ, compsε)
 				goto TRY_PARENT
 			}
 
@@ -192,7 +187,6 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 					// log.Printf("\nCurrent SubGraph: %v\n", H)
 					// log.Printf("Current Allowed Edges: %v\n", allowed)
 					// log.Println("Conn: ", PrintVertices(Conn), "\n\n")
-					l.cache.AddNegative(childλ, compsε[y])
 					failedComps = compsε[y : y+1]
 					goto TRY_PARENT
 				}
@@ -271,7 +265,7 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 			//omitting the check for balancedness as it's guaranteed to still be conserved at this point
 
 			// check chache for previous encounters
-			if l.cache.CheckNegative(childλ, compsε) {
+			if len(l.cache.failures(l.subtrees, l.K, compsε, childχ)) > 0 {
 				// log.Println("Skipping a child sep", childχ)
 				continue PARENT
 			}
@@ -331,9 +325,7 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 				// log.Println("Upper component:", comp_up)
 
 				// A sibling may need an edge of compLow. Keep all guards.
-				// The cache only sees the bag, so use a fresh one for this cut.
-				upper := LogKDecomp{Graph: l.Graph, K: l.K, BalFactor: l.BalFactor, Generator: l.Generator, subtrees: expanded}
-				upper.cache.Init()
+				upper := LogKDecomp{Graph: l.Graph, K: l.K, BalFactor: l.BalFactor, Generator: l.Generator, cache: l.cache, subtrees: expanded}
 				go func() {
 					chUp <- upper.findDecomp(compUp, Conn, allowedFull)
 				}()
@@ -367,7 +359,6 @@ func (l *LogKDecomp) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges) 
 
 					if reflect.DeepEqual(decompInt.Decomp, lib.Decomp{}) {
 
-						l.cache.AddNegative(childλ, compsε[decompInt.Int])
 						// log.Println("Rejecting child")
 						failed = true
 						continue

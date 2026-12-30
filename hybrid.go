@@ -22,7 +22,7 @@ type recursiveCall = func(H lib.Graph, Conn []int, allwowed lib.Edges, recDepth 
 type LogKHybrid struct {
 	Graph     lib.Graph
 	K         int
-	cache     lib.Cache
+	cache     resultCache
 	subtrees  subtreeVertices
 	BalFactor int
 	Predicate HybridPredicate // used to determine when to switch to DetK
@@ -125,9 +125,8 @@ func (l *LogKHybrid) FindDecompGraph(Graph lib.Graph) lib.Decomp {
 }
 
 func (l *LogKHybrid) detKWrapper(H lib.Graph, Conn []int, allwowed lib.Edges, recDepth int) lib.Decomp {
-	det := DetKDecomp{K: l.K, Graph: lib.Graph{Edges: allwowed}, BalFactor: l.BalFactor, SubEdge: false, subtrees: l.subtrees}
-
-	l.cache.CopyRef(&det.cache) // reuse the same cache as log-k
+	det := DetKDecomp{K: l.K, Graph: lib.Graph{Edges: allwowed}, BalFactor: l.BalFactor, SubEdge: false,
+		cache: l.cache, subtrees: l.subtrees} // reuse the same cache as log-k
 	return det.findDecomp(H, Conn, recDepth)
 }
 
@@ -177,6 +176,12 @@ func (l *LogKHybrid) baseCase(H lib.Graph, lenAE int) lib.Decomp {
 }
 
 func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, recDepth int) lib.Decomp {
+	return l.cache.solve(l.subtrees, l.K, H, Conn, func() lib.Decomp {
+		return l.search(H, Conn, allowedFull, recDepth)
+	})
+}
+
+func (l *LogKHybrid) search(H lib.Graph, Conn []int, allowedFull lib.Edges, recDepth int) lib.Decomp {
 	recDepth = recDepth + 1 // increase the recursive depth
 
 	// log.Printf("\n\nCurrent SubGraph: %v\n", H)
@@ -234,9 +239,9 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 			childχ := lib.Inter(childλ.Vertices(), verticesH)
 
 			// check cache for previous encounters
-			if l.cache.CheckNegative(childλ, compsε) {
+			failedComps = l.cache.failures(l.subtrees, l.K, compsε, childχ)
+			if len(failedComps) > 0 {
 				// log.Println("Skipping a child sep", childχ)
-				failedComps = knownFailures(&l.cache, childλ, compsε)
 				goto TRY_PARENT
 			}
 
@@ -251,7 +256,6 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 					// log.Printf("\nCurrent SubGraph: %v\n", H)
 					// log.Printf("Current Allowed Edges: %v\n", allowed)
 					// log.Println("Conn: ", PrintVertices(Conn), "\n\n")
-					l.cache.AddNegative(childλ, compsε[y])
 					failedComps = compsε[y : y+1]
 					goto TRY_PARENT
 				}
@@ -325,7 +329,7 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 			//omitting the check for balancedness as it's guaranteed to still be conserved at this point
 
 			// check cache for previous encounters
-			if l.cache.CheckNegative(childλ, compsε) {
+			if len(l.cache.failures(l.subtrees, l.K, compsε, childχ)) > 0 {
 				// log.Println("Skipping a child sep", childχ)
 				continue PARENT
 			}
@@ -384,10 +388,8 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 				// log.Println("Upper component:", comp_up)
 
 				// A sibling may need an edge of compLow. Keep all guards.
-				// The cache only sees the bag, so use a fresh one for this cut.
 				upper := LogKHybrid{Graph: l.Graph, K: l.K, BalFactor: l.BalFactor, Predicate: l.Predicate,
-					Size: l.Size, Generator: l.Generator, subtrees: expanded}
-				upper.cache.Init()
+					Size: l.Size, Generator: l.Generator, cache: l.cache, subtrees: expanded}
 				upperCall := upper.findDecomp
 				if useDetK {
 					upperCall = upper.detKWrapper
@@ -424,7 +426,6 @@ func (l *LogKHybrid) findDecomp(H lib.Graph, Conn []int, allowedFull lib.Edges, 
 
 					if reflect.DeepEqual(decompInt.Decomp, lib.Decomp{}) {
 
-						// l.cache.AddNegative(childλ, comps_c[x])
 						// log.Println("Rejecting child")
 						failed = true
 						continue

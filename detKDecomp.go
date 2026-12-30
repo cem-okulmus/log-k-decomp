@@ -14,7 +14,7 @@ type DetKDecomp struct {
 	Graph     lib.Graph
 	BalFactor int
 	SubEdge   bool
-	cache     lib.Cache
+	cache     resultCache
 	subtrees  subtreeVertices
 }
 
@@ -45,6 +45,7 @@ func (d *DetKDecomp) Name() string {
 
 // FindDecompGraph finds a decomp, for an explicit graph
 func (d *DetKDecomp) FindDecompGraph(G lib.Graph) lib.Decomp {
+	d.cache.Reset()
 	return d.findHD(G)
 }
 
@@ -81,6 +82,12 @@ func baseCaseDetK(H lib.Graph) lib.Decomp {
 }
 
 func (d *DetKDecomp) findDecomp(H lib.Graph, oldSep []int, recDepth int) lib.Decomp {
+	return d.cache.solve(d.subtrees, d.K, H, lib.Inter(H.Vertices(), oldSep), func() lib.Decomp {
+		return d.search(H, oldSep, recDepth)
+	})
+}
+
+func (d *DetKDecomp) search(H lib.Graph, oldSep []int, recDepth int) lib.Decomp {
 	recDepth = recDepth + 1 // increase the recursive depth
 
 	verticesCurrent := H.Vertices()
@@ -168,8 +175,10 @@ OUTER:
 					// log.Println("Sep chosen ", sepActual, " out ", out)
 					comps, _, _ := H.GetComponents(sepActual, Vertices)
 
+					bag := lib.Inter(sepActual.Vertices(), verticesCurrent)
+
 					//check cache for previous encounters
-					if d.cache.CheckNegative(sepActual, comps) {
+					if len(d.cache.failures(d.subtrees, d.K, comps, bag)) > 0 {
 						// log.Println("Skipping sep", sepActual, "due to cache.")
 						if addEdges {
 							iAdd++
@@ -182,13 +191,10 @@ OUTER:
 					// log.Printf("Comps of Sep: %v, len: %v\n", comps, len(comps))
 
 					var subtrees []lib.Node
-					bag := lib.Inter(sepActual.Vertices(), verticesCurrent)
 
 					for i := range comps {
 						decomp := d.findDecomp(comps[i], bag, recDepth)
 						if reflect.DeepEqual(decomp, lib.Decomp{}) {
-
-							d.cache.AddNegative(sepActual, comps[i])
 							// log.Printf("detK REJECTING %v: couldn't decompose %v  \n",
 							// 	lib.Graph{Edges: sepActual}, comps[i])
 							// log.Printf("\n\nCurrent oldSep: %v\n", lib.PrintVertices(oldSep))
@@ -230,7 +236,6 @@ OUTER:
 								continue OUTER
 							}
 						}
-						//d.Cache.AddPositive(sepActual, comps[i])
 						// log.Printf("Produced Decomp: %v\n", decomp)
 						subtrees = append(subtrees, decomp.Root)
 					}
