@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/rand"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,15 +216,21 @@ func TestParentCheckFailed(t *testing.T) {
 	pruned, kept := 0, 0
 
 	for round := 0; round < 300; round++ {
-		var edges []lib.Edge
+		// GetComponents needs the vertex numbers assigned by the parser
+		var edges []string
 		for i := 0; i < 10; i++ {
-			edges = append(edges, lib.Edge{Name: i + 1, Vertices: r.Perm(9)[:2+r.Intn(2)]})
+			var names []string
+			for _, v := range r.Perm(9)[:2+r.Intn(2)] {
+				names = append(names, fmt.Sprint("v", v))
+			}
+			edges = append(edges, fmt.Sprintf("e%v(%v)", i, strings.Join(names, ",")))
 		}
-		special := []lib.Edges{
-			lib.NewEdges([]lib.Edge{{Name: -1, Vertices: r.Perm(9)[:2]}}),
-			lib.NewEdges([]lib.Edge{{Name: -2, Vertices: r.Perm(9)[:2]}}),
+		H, _ := lib.GetGraph(strings.Join(edges, ", ") + ".")
+		for name := -1; name >= -2; name-- {
+			perm := r.Perm(len(H.Vertices()))
+			bag := []int{H.Vertices()[perm[0]], H.Vertices()[perm[1]]}
+			H.Special = append(H.Special, lib.NewEdges([]lib.Edge{{Name: name, Vertices: bag}}))
 		}
-		H := lib.Graph{Edges: lib.NewEdges(edges), Special: special}
 		vertices := make(map[int]*disjoint.Element)
 
 		child := lib.GetSubset(H.Edges, r.Perm(10)[:2])
