@@ -5,7 +5,7 @@ import (
 	"math"
 	"testing"
 
-	"github.com/cem-okulmus/BalancedGo/lib"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 func TestInstances(t *testing.T) {

@@ -8,8 +8,7 @@ import (
 	"reflect"
 	"runtime"
 
-	"github.com/cem-okulmus/BalancedGo/lib"
-	"github.com/cem-okulmus/disjoint"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 	logk "github.com/cem-okulmus/log-k-decomp/lib"
 )
 
@@ -219,7 +218,7 @@ func (l *LogKHybrid) search(H lib.Graph, Conn []int, allowedFull lib.Edges, recD
 	// parallelSearch := lib.Search{H: &H, Edges: &allowed, BalFactor: l.BalFactor, Generators: genChild}
 	pred := childCheck{}
 	parallelSearch.FindNext(pred) // initial Search
-	var Vertices = make(map[int]*disjoint.Element)
+	var Vertices = lib.NewDisjointSet()
 
 	// checks all possibles nodes in H, together with PARENT loops, it covers all parent-child pairings
 	for ; !parallelSearch.SearchEnded(); parallelSearch.FindNext(pred) {

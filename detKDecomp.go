@@ -4,8 +4,7 @@ import (
 	"log"
 	"reflect"
 
-	"github.com/cem-okulmus/BalancedGo/lib"
-	"github.com/cem-okulmus/disjoint"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 // DetKDecomp computes for a graph and some width K a HD of width K if it exists
@@ -61,7 +60,7 @@ func connectingSep(sep []int, conn []int, comp []int) bool {
 	return true
 }
 
-//Note: as implemented this breaks Special Condition (bag must be limited by oldSep)
+// Note: as implemented this breaks Special Condition (bag must be limited by oldSep)
 func baseCaseDetK(H lib.Graph) lib.Decomp {
 	// log.Printf("Base case reached. Number of Special Edges %d\n", len(Sp))
 	var children lib.Node
@@ -107,7 +106,8 @@ func (d *DetKDecomp) search(H lib.Graph, oldSep []int, recDepth int) lib.Decomp 
 	}
 
 	gen := lib.NewCover(d.K, conn, bound, H.Edges.Vertices())
-	var Vertices = make(map[int]*disjoint.Element)
+	// var Vertices = make(map[int]*disjoint.Element)
+	var Vertices = lib.NewDisjointSet()
 
 OUTER:
 	for gen.HasNext {

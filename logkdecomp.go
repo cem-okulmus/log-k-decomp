@@ -15,8 +15,8 @@ import (
 	"runtime/pprof"
 	"time"
 
-	algo "github.com/cem-okulmus/BalancedGo/algorithms"
-	"github.com/cem-okulmus/BalancedGo/lib"
+	algo "github.com/cem-okulmus/BalancedGo/v2/algorithms"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 // Decomp used to improve readability
@@ -145,7 +145,7 @@ func main() {
 
 	// Output usage message if graph and width not specified
 	if parseError != nil || *graphPath == "" || (*width <= 0 && !*exact) {
-		out := fmt.Sprint("Usage of log-k-decomp:")
+		out := "Usage of log-k-decomp:"
 		fmt.Fprintln(os.Stderr, out)
 		flagSet.VisitAll(func(f *flag.Flag) {
 			if f.Name != "width" && f.Name != "graph" && f.Name != "exact" {
@@ -248,21 +248,17 @@ func main() {
 		case 1:
 			parsedGraph.Edges = lib.GetDegreeOrder(parsedGraph.Edges)
 			heuristicMessage = "Using degree ordering as a heuristic"
-			break
 		case 2:
 			parsedGraph.Edges = lib.GetMaxSepOrder(parsedGraph.Edges)
 			heuristicMessage = "Using max separator ordering as a heuristic"
-			break
 		case 3:
 			parsedGraph.Edges = lib.GetMSCOrder(parsedGraph.Edges)
 			heuristicMessage = "Using MSC ordering as a heuristic"
-			break
 		case 4:
 			parsedGraph.Edges = lib.GetEdgeDegreeOrder(parsedGraph.Edges)
 			heuristicMessage = "Using edge degree ordering as a heuristic"
-			break
 		}
-		d := time.Now().Sub(start)
+		d := time.Since(start)
 		msec := d.Seconds() * float64(time.Second/time.Millisecond)
 		times = append(times, labelTime{time: msec, label: "Heuristic"})
 
@@ -316,7 +312,7 @@ func main() {
 
 		hinget = lib.GetHingeTree(parsedGraph)
 
-		dHinge := time.Now().Sub(startHinge)
+		dHinge := time.Since(startHinge)
 		msecHinge = dHinge.Seconds() * float64(time.Second/time.Millisecond)
 		times = append(times, labelTime{time: msecHinge, label: "Hingetree"})
 
@@ -424,7 +420,7 @@ func main() {
 			}
 		}
 
-		d := time.Now().Sub(start)
+		d := time.Since(start)
 		msec := d.Seconds() * float64(time.Second/time.Millisecond)
 		times = append(times, labelTime{time: msec, label: "Decomposition"})
 

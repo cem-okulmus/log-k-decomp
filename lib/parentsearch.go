@@ -1,8 +1,7 @@
 package lib
 
 import (
-	"github.com/cem-okulmus/BalancedGo/lib"
-	"github.com/cem-okulmus/disjoint"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 // ParentCheck looks a separator that could function as the direct ancestor (or "parent")
@@ -47,7 +46,7 @@ func contains(big, small lib.Graph) bool {
 }
 
 // Check performs the needed computation to ensure whether sep is a good parent
-func (p ParentCheck) Check(H *lib.Graph, sep *lib.Edges, balFactor int, Vertices map[int]*disjoint.Element) bool {
+func (p ParentCheck) Check(H *lib.Graph, sep *lib.Edges, balFactor int, Vertices *lib.DisjointSet) bool {
 
 	//balancedness condition
 	comps, _, _ := H.GetComponents(*sep, Vertices)

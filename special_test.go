@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"testing"
 
-	algo "github.com/cem-okulmus/BalancedGo/algorithms"
-	"github.com/cem-okulmus/BalancedGo/lib"
+	algo "github.com/cem-okulmus/BalancedGo/v2/algorithms"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 func instance(t *testing.T, name string) lib.Graph {

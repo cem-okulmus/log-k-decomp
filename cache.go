@@ -4,7 +4,7 @@ import (
 	"reflect"
 	"sync"
 
-	"github.com/cem-okulmus/BalancedGo/lib"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 // resultCache stores which subproblems were already solved, and which are known to have no solution.

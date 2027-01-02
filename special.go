@@ -1,8 +1,7 @@
 package main
 
 import (
-	"github.com/cem-okulmus/BalancedGo/lib"
-	"github.com/cem-okulmus/disjoint"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 )
 
 // A special edge exposes only the bag at the root of a cut-off subtree.
@@ -85,7 +84,7 @@ func hasCurrentEdge(label, current lib.Edges) bool {
 // with that of a special edge, which must be kept as a separate leaf.
 type childCheck struct{}
 
-func (childCheck) Check(H *lib.Graph, sep *lib.Edges, factor int, vertices map[int]*disjoint.Element) bool {
+func (childCheck) Check(H *lib.Graph, sep *lib.Edges, factor int, vertices *lib.DisjointSet) bool {
 	if !hasCurrentEdge(*sep, H.Edges) {
 		return false
 	}

@@ -8,8 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cem-okulmus/BalancedGo/lib"
-	"github.com/cem-okulmus/disjoint"
+	"github.com/cem-okulmus/BalancedGo/v2/lib"
 	logk "github.com/cem-okulmus/log-k-decomp/lib"
 )
 
@@ -23,7 +22,7 @@ func max(a, b int) int {
 	return b
 }
 
-//getRandomEdge will produce a random Edge
+// getRandomEdge will produce a random Edge
 func getRandomEdge(size int) lib.Edge {
 	s := rand.NewSource(time.Now().UnixNano())
 	r := rand.New(s)
@@ -41,7 +40,7 @@ func getRandomEdge(size int) lib.Edge {
 	return lib.Edge{Name: name, Vertices: vertices}
 }
 
-//getRandomGraph will produce a random Graph
+// getRandomGraph will produce a random Graph
 func getRandomGraph(size int) (lib.Graph, map[string]int) {
 	s := rand.NewSource(time.Now().UnixNano())
 	r := rand.New(s)
@@ -60,7 +59,7 @@ func getRandomGraph(size int) (lib.Graph, map[string]int) {
 	return parsedGraph, pGraph.Encoding
 }
 
-//getRandomEdges will produce a random Edges struct
+// getRandomEdges will produce a random Edges struct
 func getRandomEdges(size int) lib.Edges {
 	s := rand.NewSource(time.Now().UnixNano())
 	r := rand.New(s)
@@ -88,7 +87,7 @@ func getRandomSep(g lib.Graph, size int) lib.Edges {
 	return lib.GetSubset(g.Edges, selection)
 }
 
-//TestSearchPar ensures that the parallel search for good parents always returns the same results,
+// TestSearchPar ensures that the parallel search for good parents always returns the same results,
 // no matter how many splits are generated and run in parallel
 func TestSearchPar(t *testing.T) {
 
@@ -231,7 +230,7 @@ func TestParentCheckFailed(t *testing.T) {
 			bag := []int{H.Vertices()[perm[0]], H.Vertices()[perm[1]]}
 			H.Special = append(H.Special, lib.NewEdges([]lib.Edge{{Name: name, Vertices: bag}}))
 		}
-		vertices := make(map[int]*disjoint.Element)
+		vertices := lib.NewDisjointSet()
 
 		child := lib.GetSubset(H.Edges, r.Perm(10)[:2])
 		comps, _, _ := H.GetComponents(child, vertices)
